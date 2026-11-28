@@ -1146,7 +1146,7 @@ const BACKUP_FILE = 'daily-devos-journal.json';
 const REMINDER_DAYS = 7;
 
 const DEFAULT_SETTINGS = {
-  mode: 'A',
+  mode: 'V',
   yvKey: '',
   anthropicKey: '',
   model: DEFAULT_MODEL,
@@ -1983,7 +1983,7 @@ function htmlToText(html) {
 /* ---------- YouVersion Platform API ---------- */
 const hasYV = () => !!trimmed(S.settings.yvKey);
 const hasClaude = () => !!trimmed(S.settings.anthropicKey);
-const canFetchVerse = () => S.settings.mode === 'A' && hasYV();
+const canFetchVerse = () => (S.settings.mode === 'A' || S.settings.mode === 'V') && hasYV();
 const canGenerate = () => (S.settings.mode === 'A' || S.settings.mode === 'B') && hasClaude();
 
 const YV_OFFLINE = 'Couldn’t reach YouVersion. You might be offline, or the app key hit its limit for now. Try again in a minute.';
@@ -2507,6 +2507,8 @@ function verseFormHTML(ctx) {
   } else if (gen) {
     actions = `<button type="submit" class="btn btn-solid" data-submit="generate">${icon('arrow-right')}Write my devo</button>
       <button type="button" class="text-btn" data-act="journal-only">Just journal on this verse</button>`;
+  } else if (S.settings.mode === 'V') {
+    actions = `<button type="submit" class="btn btn-solid" data-submit="generate">${icon('check')}Save verse</button>`;
   } else {
     actions = `<button type="button" class="btn" data-act="copy-prompt">${icon('copy')}Copy prompt</button>
       <a class="text-btn" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">${icon('arrow-up-right')}Open Claude</a>
@@ -2517,7 +2519,7 @@ function verseFormHTML(ctx) {
     ${fields}
     <p class="field-error" id="${id}-err" role="alert"></p>
     <div class="row" style="margin-top:14px">${actions}</div>
-    ${!auto && !gen ? pasteStepHTML(id) : ''}
+    ${!auto && !gen && S.settings.mode !== 'V' ? pasteStepHTML(id) : ''}
   </form>`;
 }
 function pasteStepHTML(id) {
@@ -2591,6 +2593,13 @@ function errorNoticeHTML(err, date) {
   </div>`;
 }
 function setupHintHTML() {
+  if (S.settings.mode === 'V') {
+    if (hasYV()) return '';
+    return `<div class="notice" role="status">${icon('key')}
+    <div class="notice-body"><p class="notice-title">Add your YouVersion app key to get each verse automatically.</p><p>Until then, paste the verse yourself. It takes a minute.</p></div>
+    <div class="notice-actions"><a class="text-btn" href="#settings">Open Settings</a></div>
+  </div>`;
+  }
   if (S.settings.mode !== 'A' || (hasYV() && hasClaude())) return '';
   const missing = [!hasYV() ? 'YouVersion app key' : '', !hasClaude() ? 'Anthropic API key' : ''].filter(Boolean).join(' and ');
   return `<div class="notice" role="status">${icon('key')}
@@ -2712,7 +2721,7 @@ function paintDay(date, first) {
   let read = '';
   if (devo && (devo.context || devo.summary)) read = readHTML(devo);
   else if (loading) read = skeletonReadHTML(phase === 'writing' ? 'Writing today’s devo' : 'Getting today’s verse');
-  else if (devo && !isComplete(devo)) read = completeHTML();
+  else if (devo && !isComplete(devo) && S.settings.mode !== 'V') read = completeHTML();
   setSlot('slot-read', read);
 
   if (setSlot('slot-reflect', devo ? reflectHTML(devo) : '')) {
@@ -3181,6 +3190,7 @@ function renderSettings() {
     <section class="block reveal" style="--i:1" aria-labelledby="h-mode">
       <h2 class="label" id="h-mode">Daily devo</h2>
       <fieldset class="choices"><legend class="sr-only">How each day’s devo arrives</legend>
+        ${choiceHTML('V', 'Verse only', 'YouVersion’s Verse of the Day and space to write. No AI, free. Needs a YouVersion key.')}
         ${choiceHTML('A', 'Automatic', 'YouVersion’s Verse of the Day, with context, questions and a prayer written by Claude. Needs both keys.')}
         ${choiceHTML('B', 'Claude only', 'You paste the verse from the Bible App and Claude writes the rest. Needs an Anthropic key.')}
         ${choiceHTML('C', 'Copy and paste', 'No keys. Copy a ready prompt into claude.ai and paste the reply back.')}
